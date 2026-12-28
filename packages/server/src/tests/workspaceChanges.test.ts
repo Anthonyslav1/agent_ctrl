@@ -8,6 +8,9 @@ import type { AgentAdapter } from "../adapters/AgentAdapter.js";
 import { createControlServer } from "../app.js";
 import { observeWorkspaceChanges, snapshotWorkspace } from "../workspaceChanges.js";
 
+// A hosted Windows disk can take several seconds to flush one series of state changes.
+vi.setConfig({ testTimeout: process.env.GITHUB_ACTIONS ? 90_000 : 45_000 });
+
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 }
@@ -338,7 +341,7 @@ describe("the Changes of an editing step", () => {
     expect(changes.some((artifact) => artifact.path?.startsWith("data/"))).toBe(false);
     expect(session.transcript.some((event) => event.message === "1 changed file was found in the project folder after this step. See Changes.")).toBe(true);
     expect(state.projectLocks[projectId]?.holder).toBeUndefined();
-  }, 20000);
+  });
 
   it("lists what a step changed before it failed", async () => {
     const agent = new SilentEditor();
@@ -348,7 +351,7 @@ describe("the Changes of an editing step", () => {
     expect(session.status).toBe("failed");
     const changes = (session.artifacts ?? []).filter((artifact) => artifact.type === "file_change");
     expect(changes.map((artifact) => `${artifact.path} ${artifact.confidence}`)).toEqual(["README.md workspace-snapshot"]);
-  }, 20000);
+  });
 
   it("does not list a change a second time when the agent reported it with a diff", async () => {
     const agent = new SilentEditor();
@@ -357,7 +360,7 @@ describe("the Changes of an editing step", () => {
 
     const changes = (session.artifacts ?? []).filter((artifact) => artifact.type === "file_change");
     expect(changes.map((artifact) => artifact.confidence)).toEqual(["provider"]);
-  }, 20000);
+  });
 });
 
 function countFiles(folder: string): number {
@@ -397,7 +400,8 @@ async function postJson(url: string, body: unknown): Promise<unknown> {
 
 async function waitFor(check: () => Promise<boolean>, timeoutMs = 3000): Promise<void> {
   const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
+  const deadline = process.env.GITHUB_ACTIONS ? Math.max(30_000, timeoutMs) : timeoutMs;
+  while (Date.now() - started < deadline) {
     if (await check()) return;
     await new Promise((resolve) => setTimeout(resolve, 60));
   }

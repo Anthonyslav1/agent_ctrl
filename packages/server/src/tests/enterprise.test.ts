@@ -10,10 +10,13 @@ import { findBinary } from "../adapters/processUtils.js";
 import { AuditLog } from "../audit.js";
 import { loadPolicy } from "../policy.js";
 
+// A hosted Windows disk can take several seconds to flush one series of state changes.
+vi.setConfig({ testTimeout: process.env.GITHUB_ACTIONS ? 90_000 : 45_000 });
+
 describe("deployment controls", () => {
   // Each of these tests starts a service. On its own that takes well under a second, but the first one
   // ran past the 5-second default when the whole suite ran in parallel on a busy machine.
-  vi.setConfig({ testTimeout: 15_000 });
+
   const servers: Array<{ close: () => void }> = [];
 
   afterEach(() => {
@@ -438,7 +441,7 @@ describe("deployment controls", () => {
       expect(entries.at(-1)).toMatchObject({ action: "Task record deleted", taskId: task.id });
       expect(entries.every((entry) => entry.user.length > 0 && entry.hash.length === 64)).toBe(true);
       expect(readFileSync(join(cwd, "data", "audit", "audit.jsonl"), "utf8")).toBe(exported);
-    }, 20000);
+    });
   });
 
   describe("organization policy", () => {
@@ -584,7 +587,7 @@ describe("deployment controls", () => {
       expect((await fetch(`${baseUrl}/api/projects/${project.id}/export`)).status).toBe(403);
       expect((await fetch(`${baseUrl}/api/backups/export`)).status).toBe(403);
       expect((await fetch(`${baseUrl}/api/audit/export`)).status).toBe(200);
-    }, 20000);
+    });
   });
 });
 

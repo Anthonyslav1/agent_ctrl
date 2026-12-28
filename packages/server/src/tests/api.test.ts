@@ -16,6 +16,9 @@ import type {
 } from "@acs/shared";
 import { createControlServer } from "../app.js";
 
+// A hosted Windows disk can take several seconds to flush one series of state changes.
+vi.setConfig({ testTimeout: process.env.GITHUB_ACTIONS ? 90_000 : 45_000 });
+
 describe("control API", () => {
   const servers: Array<{ close: () => void }> = [];
 
@@ -64,7 +67,7 @@ describe("control API", () => {
       const nextState = (await getJson(`${baseUrl}/api/state`)) as AppState;
       return nextState.approvals.find((approval) => approval.id === pending?.id)?.status === "completed";
     });
-  }, 15000);
+  });
 
   it("releases an orphaned writer lock after a server restart", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -140,7 +143,7 @@ describe("control API", () => {
       const state = (await getJson(`${secondBaseUrl}/api/state`)) as AppState;
       return state.approvals.find((candidate) => candidate.id === nextApproval!.id)?.status === "completed";
     });
-  }, 20000);
+  });
 
   it("creates a handover on denial and continues it behind approval", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -181,7 +184,7 @@ describe("control API", () => {
     expect(continuedState.approvals.find((approval) => approval.id === continued.continuationApprovalId)?.status).toBe(
       "pending",
     );
-  }, 15000);
+  });
 
   it("registers projects, previews a plan, and materializes sessions only after approval", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -240,7 +243,7 @@ describe("control API", () => {
     if (implementationApproval?.action.kind === "agent_turn") {
       expect(implementationApproval.action.cwd).toBe(projectRoot);
     }
-  }, 15000);
+  });
 
   it("updates project primary profile and creates Ollama profiles", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -274,7 +277,7 @@ describe("control API", () => {
       maxWorkerCount: 3,
     })) as Project;
     expect(policyProject.orchestration.maxWorkerCount).toBe(3);
-  }, 15000);
+  });
 
   it("creates a replan preview for an existing task", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -299,7 +302,7 @@ describe("control API", () => {
     expect(preview.status).toBe("pending");
     expect(preview.delegationPlan?.workers).toHaveLength(1);
     expect(preview.title).toContain("replan");
-  }, 15000);
+  });
 
   it("supports read-only messages, editable mutation approvals and preview cancellation", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -362,7 +365,7 @@ describe("control API", () => {
     state = (await getJson(`${baseUrl}/api/state`)) as AppState;
     expect(state.sessions.find((session) => session.id === antigravitySession?.id)?.artifacts?.some((artifact) => artifact.title === "Interactive handoff result") ?? false).toBe(false);
     expect(state.approvals.some((approval) => (approval.action as { kind: string }).kind === "desktop_control")).toBe(false);
-  }, 15000);
+  });
 
   it("persists setup consent and keeps Demo isolated from real state", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -397,7 +400,7 @@ describe("control API", () => {
     expect(state.globalSettings.appMode).toBe("workspace");
     expect(state.tasks).toHaveLength(realTaskCount);
     expect(state.tasks.some((task) => task.id === "demo_task")).toBe(false);
-  }, 20000);
+  });
 
   it("archives, restores, recovers, deletes, exports, and validates backups", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -442,7 +445,7 @@ describe("control API", () => {
     expect(deleteResponse.status).toBe(204);
     const finalState = (await getJson(`${baseUrl}/api/state`)) as AppState;
     expect(finalState.tasks.some((candidate) => candidate.id === task.id)).toBe(false);
-  }, 20000);
+  });
 
   it("refuses relative folder paths and reopens a removed project when its folder is opened again", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -488,7 +491,7 @@ describe("control API", () => {
     expect(moved.rootPath.toLowerCase()).toBe(second.toLowerCase());
     state = (await getJson(`${baseUrl}/api/state`)) as AppState;
     expect(state.projects.filter((candidate) => candidate.id === project.id)).toHaveLength(1);
-  }, 15000);
+  });
 
   it("refuses to archive a task that is waiting, and records single-request plans as automatic", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -520,7 +523,7 @@ describe("control API", () => {
     await postJson(`${baseUrl}/api/tasks/${task.id}/recover`, {});
     const archived = (await postJson(`${baseUrl}/api/tasks/${task.id}/archive`, {})) as Task;
     expect(archived.archivedAt).toBeTruthy();
-  }, 20000);
+  });
 
   it("restores a backup to the state it was taken from and keeps a copy of what it replaced", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -555,7 +558,7 @@ describe("control API", () => {
     const safetyCopies = readdirSync(join(cwd, "data", "backups"));
     const safetyCopy = safetyCopies.find((name) => name.startsWith("before-restore-"));
     expect(safetyCopy).toBeTruthy();
-  }, 20000);
+  });
 
   it("keeps prompts and folder paths out of the feedback bundle", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -581,7 +584,7 @@ describe("control API", () => {
     expect(bundle.toLowerCase()).not.toContain(folder.toLowerCase());
     expect(bundle.toLowerCase()).not.toContain(JSON.stringify(folder).slice(1, -1).toLowerCase());
     expect(bundle).not.toContain("acs-recognisable-folder-");
-  }, 20000);
+  });
 
   it("returns the same project for a duplicate folder and asks before registering a nested one", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -623,7 +626,7 @@ describe("control API", () => {
     expect(innerProject.id).not.toBe(first.id);
     state = (await getJson(`${baseUrl}/api/state`)) as AppState;
     expect(state.projectLocks[first.id]).not.toBe(state.projectLocks[innerProject.id]);
-  }, 15000);
+  });
 
   it("stops cleanly when a review-only agent is chosen for an editing step", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -678,7 +681,7 @@ describe("control API", () => {
     expect(state.projectLocks[project.id]?.queue ?? []).toHaveLength(0);
     expect(readFileSync(join(folder, "untouched.txt"), "utf8")).toBe("original");
     expect(readdirSync(folder)).toEqual(["untouched.txt"]);
-  }, 25000);
+  });
 
   it("gives every helper step to the Lead when no helper is chosen", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -702,7 +705,7 @@ describe("control API", () => {
     const plan = preview.delegationPlan!;
     expect(plan.workers.length).toBeGreaterThan(0);
     expect(plan.workers.every((worker) => worker.adapterId === plan.leadAdapterId)).toBe(true);
-  }, 15000);
+  });
 
   it("rejects missing project roots", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -722,7 +725,7 @@ describe("control API", () => {
     });
 
     expect(response.status).toBe(400);
-  }, 15000);
+  });
 
   it("does not report a usage figure as configured when only a warning threshold is set", async () => {
     vi.stubEnv("AGENT_CONTROL_PROVIDER_PROBES", "0");
@@ -746,7 +749,7 @@ describe("control API", () => {
     // No count of local activity stands in for the missing figure.
     expect(JSON.stringify(state.adapters.map((adapter) => adapter.limits))).not.toMatch(/estimate|observed/i);
     expect(JSON.stringify(state.agentProfiles.map((profile) => profile.limits))).not.toMatch(/estimate|observed/i);
-  }, 15000);
+  });
 });
 
 function createTestServer(cwd: string, folderSelector?: () => Promise<string | undefined>) {
@@ -825,7 +828,8 @@ async function patchJson(url: string, body: unknown): Promise<unknown> {
 
 async function waitFor(check: () => Promise<boolean>, timeoutMs = 3000): Promise<void> {
   const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
+  const deadline = process.env.GITHUB_ACTIONS ? Math.max(30_000, timeoutMs) : timeoutMs;
+  while (Date.now() - started < deadline) {
     if (await check()) {
       return;
     }

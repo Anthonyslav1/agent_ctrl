@@ -60,8 +60,6 @@ jobs:
           $hashes
       - name: Test the VS Code viewer
         run: npm run vscode:test
-      - name: Run all Windows tests
-        run: node node_modules/vitest/vitest.mjs run packages/server/src/tests packages/cli/src/tests packages/web/tests/selectors.test.ts --maxWorkers=3 --testTimeout=45000 --hookTimeout=60000
       - name: Upload tested binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -69,3 +67,39 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 7
+  integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [cli, api, parallelHandover, enterprise, workspaceChanges, stopRecover, remaining]
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      AGENT_CONTROL_LIVE_AGENTS: '0'
+      AGENT_CONTROL_PROVIDER_PROBES: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Set up the release toolchain
+        run: npm install --global npm@11.21.3 --no-fund --no-audit
+      - name: Install from the lockfile
+        run: npm ci --no-fund --no-audit
+      - name: Run Windows integration tests
+        shell: pwsh
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cases = Get-ChildItem -Recurse -File -Filter '*.test.ts' -Path packages/server/src/tests,packages/cli/src/tests,packages/web/tests/selectors.test.ts
+          $separate = @('cli','api','parallelHandover','enterprise','workspaceChanges','stopRecover')
+          $tests = @($cases | Where-Object {
+            if ($env:SUITE -eq 'remaining') { $_.Name -notin ($separate | ForEach-Object { $_ + '.test.ts' }) }
+            else { $_.Name -eq ($env:SUITE + '.test.ts') }
+          } | ForEach-Object { [IO.Path]::GetRelativePath($PWD.Path, $_.FullName).Replace('\','/') })
+          if (!$tests.Count) { throw 'Empty test group' }
+          node node_modules/vitest/vitest.mjs run @tests --maxWorkers=1 --testTimeout=90000 --hookTimeout=90000

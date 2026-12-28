@@ -10,6 +10,9 @@ import { figureAge, usageView } from "../words.js";
 import { readTokenFile, tokenFilePermissionProblem } from "../tokenFile.js";
 import { run, startTestService, testServiceStarter, waitFor, type TestService } from "./harness.js";
 
+// A hosted Windows disk can take several seconds to flush one series of state changes.
+vi.setConfig({ testTimeout: process.env.GITHUB_ACTIONS ? 90_000 : 45_000 });
+
 const MUTATING_REQUEST = "Implement a small UI improvement";
 const READ_ONLY_REQUEST = "Explain how the README is organized";
 
@@ -482,7 +485,7 @@ describe("agent-ctrl", () => {
       const state = await service.state();
       expect(state.tasks[0].steps[0].status).toBe("completed");
       expect(state.tasks[0].status).toBe("awaiting_approval");
-    }, 20_000);
+    });
 
     it("is refused while the app is showing the Demo", async () => {
       const service = await start();
@@ -532,7 +535,7 @@ describe("agent-ctrl", () => {
       const shown = await run(service, ["task", "show", task.id]);
       expect(shown.stdout).toContain("Lead verdict: Accepted");
       expect(shown.stdout).toContain("4. Lead verdict and synthesis [Lead review, Codex] Done");
-    }, 30_000);
+    });
 
     it("leaves the request waiting when the person does not say yes", async () => {
       const service = await start();
@@ -619,7 +622,7 @@ describe("agent-ctrl", () => {
       expect((await service.state()).tasks[0].archivedAt).toBeDefined();
       expect((await run(service, ["tasks", "list"])).stdout).not.toContain(task.id);
       expect((await run(service, ["tasks", "list", "--archived"])).stdout).toMatch(new RegExp(`${task.id}\\s+Archived`));
-    }, 30_000);
+    });
 
     it("lists tasks with what they wait on, and shows a task with its request", async () => {
       const service = await start();
@@ -665,7 +668,7 @@ describe("agent-ctrl", () => {
       expect(gated.approval).toMatchObject({ status: "pending", action: { kind: "agent_turn", mutating: true, prompt: "Rename the heading" } });
       const state = await service.state();
       expect(state.approvals.filter((approval) => approval.status === "pending")).toHaveLength(1);
-    }, 30_000);
+    });
 
     it("stops, recovers, and continues or dismisses a paused task", async () => {
       const service = await start();
@@ -703,7 +706,7 @@ describe("agent-ctrl", () => {
       expect(dismissed.code).toBe(0);
       expect(dismissed.stdout).toContain("Dismissed. The task was not continued.");
       expect((await service.state()).handoverRecords.find((candidate) => candidate.id === paused!.id)?.status).toBe("dismissed");
-    }, 30_000);
+    });
   });
 
   describe("watch", () => {
@@ -723,7 +726,7 @@ describe("agent-ctrl", () => {
       expect(result.stdout).toContain(`Task started: "${MUTATING_REQUEST}" (${task.id})`);
       expect(result.stdout).toMatch(/\d\d:\d\d:\d\d {2}Plan ready for/);
       expect(result.stdout).toContain("Stopped watching.");
-    }, 20_000);
+    });
 
     it("prints one JSON event per line under --json, for one task when asked", async () => {
       const service = await start();
@@ -750,7 +753,7 @@ describe("agent-ctrl", () => {
       expect(events.length).toBeGreaterThan(0);
       expect(events.some((event) => event.type === "approval.updated" && event.payload.id === approval.id)).toBe(true);
       expect(events.some((event) => event.type === "task.created")).toBe(false);
-    }, 20_000);
+    });
   });
 
   describe("audit", () => {

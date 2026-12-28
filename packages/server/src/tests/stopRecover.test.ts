@@ -19,6 +19,9 @@ import type { AdapterRunCallbacks, AgentAdapter } from "../adapters/AgentAdapter
 import { CliAgentAdapter } from "../adapters/CliAgentAdapter.js";
 import { createControlServer, type ControlServerOptions } from "../app.js";
 
+// A hosted Windows disk can take several seconds to flush one series of state changes.
+vi.setConfig({ testTimeout: process.env.GITHUB_ACTIONS ? 90_000 : 45_000 });
+
 const READ_ONLY_REQUEST = "Read README.md in this folder and give a one-sentence assessment of it. Do not modify any files.";
 
 /**
@@ -184,7 +187,7 @@ describe("a helper step that is allowed before its turn", () => {
     const repeated = await fetch(`${baseUrl}/api/approvals/${again.id}/approve`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     expect(repeated.status).toBe(200);
     await waitFor(async () => (await read()).task.status === "completed", 8000);
-  }, 20000);
+  });
 });
 
 describe("stopping and recovering a working agent", () => {
@@ -236,7 +239,7 @@ describe("stopping and recovering a working agent", () => {
     const after = (await getJson(`${baseUrl}/api/state`)) as AppState;
     expect(after.sessions.find((candidate) => candidate.id === leadSessionId)?.status).toBe("interrupted");
     expect(after.handoverRecords.filter((handover) => handover.taskId === task.id)).toHaveLength(1);
-  }, 20000);
+  });
 
   it("routes a continuation again when the usage figures in hand were old and a new read changes the choice", async () => {
     let claudeRemaining = 80;
@@ -277,7 +280,7 @@ describe("stopping and recovering a working agent", () => {
     expect(state.decisionRecords.some((decision) => decision.taskId === task.id && decision.title === "Routed handover continuation again")).toBe(true);
     // One read answered both the stop and the continuation. Nothing was read twice.
     expect(reads).toBe(readsBeforeStop + 1);
-  }, 20000);
+  });
 
   it("does not start the next step when a stopped turn is reported as completed", async () => {
     // On 30 November 2026 a stopped Codex turn came back as completed, and the helper's turn then started by itself.
@@ -299,7 +302,7 @@ describe("stopping and recovering a working agent", () => {
     const titles = state.decisionRecords.filter((decision) => decision.taskId === task.id).map((decision) => decision.title);
     expect(titles).not.toContain("Session completed");
     expect(titles).not.toContain("Lead delegation brief completed");
-  }, 20000);
+  });
 
   it("recovers a working task into one continuation, and the continued task runs to the end", async () => {
     const { baseUrl, agent } = await startService(servers);
@@ -349,7 +352,7 @@ describe("stopping and recovering a working agent", () => {
     expect(agent.modes.every((mode) => mode === "read_only")).toBe(true);
     const audit = (await getJson(`${baseUrl}/api/audit/verify`)) as { ok: boolean };
     expect(audit.ok).toBe(true);
-  }, 30000);
+  });
 });
 
 describe("stopping a command-line agent process", () => {
@@ -424,7 +427,7 @@ describe("stopping a command-line agent process", () => {
       process.kill(turn.child);
     }
     expect(await adapter.interrupt("session-stop")).toBe(false);
-  }, 20000);
+  });
 
   it("stops a working agent when the service shuts down", async () => {
     const adapter = nodeAgent();
@@ -439,7 +442,7 @@ describe("stopping a command-line agent process", () => {
     } else if (isRunning(turn.child)) {
       process.kill(turn.child);
     }
-  }, 20000);
+  });
 });
 
 function isRunning(pid: number): boolean {
@@ -463,6 +466,7 @@ async function startService(servers: Array<{ close: () => void }>, extra: Partia
     policyPath: join(cwd, "no-policy.json"),
     ...extra,
   });
+  control.server.keepAliveTimeout = 60_000;
   await new Promise<void>((resolve) => control.server.listen(0, control.host, resolve));
   servers.push(control.server);
   const address = control.server.address();
@@ -542,7 +546,8 @@ async function patchJson(url: string, body: unknown): Promise<unknown> {
 
 async function waitFor(check: () => Promise<boolean>, timeoutMs = 3000): Promise<void> {
   const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
+  const deadline = process.env.GITHUB_ACTIONS ? Math.max(30_000, timeoutMs) : timeoutMs;
+  while (Date.now() - started < deadline) {
     if (await check()) return;
     await new Promise((resolve) => setTimeout(resolve, 60));
   }

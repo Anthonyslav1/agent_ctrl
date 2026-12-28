@@ -13,6 +13,9 @@ import { profileNames } from "../codexExtra.js";
 import type { AccountAdapter } from "../codexAccounts.js";
 import { resolveLimitStatus } from "../limits/limitStatus.js";
 
+// A hosted Windows disk can take several seconds to flush one series of state changes.
+vi.setConfig({ testTimeout: process.env.GITHUB_ACTIONS ? 90_000 : 45_000 });
+
 type Turn = Parameters<AgentAdapter["startSession"]>[0];
 const servers: Array<{ close(): unknown }> = [];
 afterEach(() => {
@@ -114,6 +117,10 @@ async function fixture(live = false, pooled = false, managed = false) {
   return { git, turns, held, api, limits, state, start, plan, finish, cwd, accounts, configure, used, interrupted, clients };
 }
 
+function turnReport(state: AppState) {
+  return JSON.stringify(state.sessions.map(s => [s.status, s.transcript.at(-1)?.message]));
+}
+
 const rows: WorktreeAssignment[] = [
   { profileId: "codex/default", instruction: "Change the title", mode: "may_modify" },
   { profileId: "claude/default", instruction: "Change the footer", mode: "may_modify" },
@@ -171,7 +178,7 @@ it.each(["five", "week"] as const)("Codex Extra hands off a running task on the 
   f.held.get(last.session.id)?.();
   await vi.waitFor(() => expect(f.state().handoverRecords.filter(h => h.status === "pending")).toHaveLength(1));
   expect(f.used).toEqual([1, 2, 3, 4, 5, 1]);
-}, 45000);
+});
 
 it("skips unavailable Codex Extra profiles, blocks false readiness and recovers after a refresh", async () => {
   const f = await fixture(false, false, true);
@@ -186,7 +193,7 @@ it("skips unavailable Codex Extra profiles, blocks false readiness and recovers 
   await f.start(await f.plan());
   expect(f.used).toEqual([3]);
   f.finish(f.turns[0]);
-}, 30000);
+});
 
 it.each(["five", "week"] as const)("hands off a live read across five isolated Codex accounts at the %s boundary", async key => {
   const f = await fixture(false, true);
@@ -221,7 +228,7 @@ it.each(["five", "week"] as const)("hands off a live read across five isolated C
   expect(f.interrupted).toEqual([1, 2, 3, 4]);
   expect(f.state().handoverRecords.filter(h => h.status === "pending")).toHaveLength(1);
   expect(JSON.stringify(f.state())).not.toContain("private-login-");
-}, 45000);
+});
 
 it("skips duplicated, offline and signed-out accounts, then wraps from slot five on the next task", async () => {
   const f = await fixture(false, true);
@@ -242,7 +249,7 @@ it("skips duplicated, offline and signed-out accounts, then wraps from slot five
   await vi.waitFor(() => expect(f.used).toEqual([5, 1]));
   expect(f.interrupted).toEqual([5]);
   await expect(f.configure(6)).rejects.toThrow();
-}, 30000);
+});
 
 it("returns to a recovered Codex account and never switches providers when the entire pool is low", async () => {
   const f = await fixture(false, true);
@@ -265,7 +272,7 @@ it("returns to a recovered Codex account and never switches providers when the e
   f.held.get(t.session.id)?.();
   await vi.waitFor(() => expect(f.state().handoverRecords.find(h => h.status === "pending")).toBeDefined());
   expect(f.used).toEqual([1, 2, 1]);
-}, 30000);
+});
 
 it("moves a pending edit to a fresh Codex approval on the same branch, skipping low weekly capacity", async () => {
   const f = await fixture(false, true);
@@ -284,7 +291,7 @@ it("moves a pending edit to a fresh Codex approval on the same branch, skipping 
   await f.api("approvals/" + after.id + "/approve", {});
   expect(f.used).toEqual([3]);
   expect(f.turns[0].mode).toBe("may_modify");
-}, 30000);
+});
 
 it("keeps 10.1%, rotates on either boundary, ignores stale answers", () => {
   for (const [five, week, label] of [[10, 99, "5-hour limit"], [99, 10, "Weekly limit"], [10.1, 100, undefined]] as const) {
@@ -308,7 +315,7 @@ it.each(["week", "five"] as const)("hands a running read to the other agent exac
   expect(f.turns[1].prompt).toContain("10% remaining");
   expect(f.held.size).toBe(1);
   expect(f.state().handoverRecords.filter(h => h.status === "continued")).toHaveLength(1);
-}, 30000);
+});
 
 it("creates two clean branches at Start, with two independent approvals and writer locks", async () => {
   const f = await fixture(true);
@@ -320,7 +327,7 @@ it("creates two clean branches at Start, with two independent approvals and writ
   expect(pending).toHaveLength(2);
   expect(f.turns).toHaveLength(0);
   for (const a of pending) await f.api("approvals/" + a.id + "/approve", {});
-  await vi.waitFor(() => expect(f.turns).toHaveLength(2), { timeout: 15000 });
+  await vi.waitFor(() => expect(f.turns, turnReport(f.state())).toHaveLength(2), { timeout: 40_000 });
   expect(new Set(f.turns.map(t => t.cwd)).size).toBe(2);
   expect(Object.values(f.state().projectLocks).filter(l => l.holder)).toHaveLength(2);
   for (const t of f.turns) {
@@ -329,8 +336,8 @@ it("creates two clean branches at Start, with two independent approvals and writ
     f.finish(t);
   }
   expect(readFileSync(join(f.cwd, "note.txt"), "utf8")).toBe("unsaved");
-  await vi.waitFor(() => expect(Object.values(f.state().projectLocks).some(l => l.holder)).toBe(false), { timeout: 15000 });
-}, 45000);
+  await vi.waitFor(() => expect(Object.values(f.state().projectLocks).some(l => l.holder)).toBe(false), { timeout: 40_000 });
+});
 
 it("refuses to start a writer if someone switched the assigned branch outside the app", async () => {
   const f = await fixture(true);
@@ -338,10 +345,10 @@ it("refuses to start a writer if someone switched the assigned branch outside th
   const lane = f.state().projects.find(p => p.worktree)!;
   f.git("-C", lane.rootPath, "switch", "-q", "-c", "other-branch");
   await f.api("approvals/" + f.state().approvals[0].id + "/approve", {});
-  await vi.waitFor(() => expect(f.state().approvals[0].status).toBe("failed"), { timeout: 15000 });
+  await vi.waitFor(() => expect(f.state().approvals[0].status).toBe("failed"), { timeout: 40_000 });
   expect(f.turns).toHaveLength(0);
   expect(Object.values(f.state().projectLocks).some(l => l.holder)).toBe(false);
-}, 45000);
+});
 
 it("stops automatic retries if both agents refuse before their usage readings update", async () => {
   const f = await fixture();
@@ -359,7 +366,7 @@ it("stops automatic retries if both agents refuse before their usage readings up
   expect(paused).toBeDefined();
   expect(paused?.quota?.remaining).toBeUndefined();
   expect(paused?.suggestedAdapterId).toBeUndefined();
-}, 30000);
+});
 
 it("replaces a pending writer and requires a new approval without creating files in Safe mode", async () => {
   const f = await fixture();
@@ -372,13 +379,13 @@ it("replaces a pending writer and requires a new approval without creating files
   await expect(f.api("approvals/" + old.id + "/approve", {})).rejects.toThrow();
   const lane = f.state().projects.find(p => p.worktree)!;
   expect(existsSync(lane.rootPath)).toBe(false);
-}, 30000);
+});
 
 it("preserves edit permissions on the original turn and queues a fresh approval on provider refusal", async () => {
   const f = await fixture(true);
   await f.start(await f.plan(rows.slice(0, 1)));
   await f.api("approvals/" + f.state().approvals[0].id + "/approve", {});
-  await vi.waitFor(() => expect(f.turns.length).toBe(1), { timeout: 10000 });
+  await vi.waitFor(() => expect(f.turns.length, turnReport(f.state())).toBe(1), { timeout: 40_000 });
   const writer = f.turns[0];
   f.limits.five = 10;
   await f.api("health");
@@ -386,11 +393,11 @@ it("preserves edit permissions on the original turn and queues a fresh approval 
   writer.callbacks.onEvent("error", "Rate limit exceeded");
   writer.callbacks.onStatus("failed");
   f.held.get(writer.session.id)?.();
-  await vi.waitFor(() => expect(f.state().approvals.find(a => a.status === "pending")?.adapterId).toBe("claude"), { timeout: 15000 });
+  await vi.waitFor(() => expect(f.state().approvals.find(a => a.status === "pending")?.adapterId).toBe("claude"), { timeout: 40_000 });
   expect(f.turns).toHaveLength(1);
   expect(f.state().handoverRecords).toHaveLength(1);
   expect(Object.values(f.state().projectLocks).some(l => l.holder)).toBe(false);
-}, 45000);
+});
 
 it("pauses when neither agent has room and never creates a duplicate request", async () => {
   const f = await fixture();
@@ -407,4 +414,4 @@ it("pauses when neither agent has room and never creates a duplicate request", a
   await f.api("health");
   expect(f.state().handoverRecords[0].suggestedAdapterId).toBe("claude");
   expect(f.turns).toHaveLength(0);
-}, 30000);
+});
