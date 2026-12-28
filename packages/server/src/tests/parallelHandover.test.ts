@@ -350,7 +350,7 @@ it("refuses an unrelated repository even if its branch has the assigned name", a
   const other = mkdtempSync(join(tmpdir(), "acs-unrelated-"));
   f.git("clone", "-q", "--no-local", f.cwd, other);
   f.git("-C", other, "switch", "-q", "-c", lane.worktree!.branch);
-  expect(f.git("-C", other, "branch", "--show-current")).toBe(lane.worktree!.branch);
+  expect(f.git("-C", other, "branch", "--show-current").trimEnd()).toBe(lane.worktree!.branch);
   await expect(verifyCheckout({ ...lane, rootPath: other }, parent)).rejects.toThrow("worktree or branch changed");
 });
 
