@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AdapterStatus, AgentKind, AppState, Task, TaskPreview, WorktreeAssignment } from "@acs/shared";
+import { verifyCheckout } from "../worktrees.js";
 import { createControlServer } from "../app.js";
 import type { AgentAdapter } from "../adapters/AgentAdapter.js";
 import { normalizeCodexRateLimits } from "../limits/codexRateLimits.js";
@@ -337,6 +338,20 @@ it("creates two clean branches at Start, with two independent approvals and writ
   }
   expect(readFileSync(join(f.cwd, "note.txt"), "utf8")).toBe("unsaved");
   await vi.waitFor(() => expect(Object.values(f.state().projectLocks).some(l => l.holder)).toBe(false), { timeout: 40_000 });
+});
+
+it("refuses an unrelated repository even if its branch has the assigned name", async () => {
+  const f = await fixture(true);
+  await f.start(await f.plan(rows.slice(0, 1)));
+  const projects = f.state().projects;
+  const lane = projects.find(p => p.worktree)!;
+  const parent = projects.find(p => p.id === lane.worktree!.parentId)!;
+  await expect(verifyCheckout(lane, parent)).resolves.toBeUndefined();
+  const other = mkdtempSync(join(tmpdir(), "acs-unrelated-"));
+  f.git("clone", "-q", "--no-local", f.cwd, other);
+  f.git("-C", other, "switch", "-q", "-c", lane.worktree!.branch);
+  expect(f.git("-C", other, "branch", "--show-current")).toBe(lane.worktree!.branch);
+  await expect(verifyCheckout({ ...lane, rootPath: other }, parent)).rejects.toThrow("worktree or branch changed");
 });
 
 it("refuses to start a writer if someone switched the assigned branch outside the app", async () => {

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { basename, relative, resolve, sep } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import type { AgentProfile, Project, TaskPreview, TaskPreviewStep } from "@acs/shared";
 import { id, InputError, isRecord, now } from "./utils.js";
 import { atReserve } from "./limits/autoHandover.js";
@@ -24,9 +24,12 @@ export async function verifyCheckout(project: Project, parent: Project) {
       git(parent.rootPath, "rev-parse", "--git-common-dir"),
     ]);
     const [root, shared, branch] = checkout.split(/\r?\n/);
-    if (parent.id === lane.parentId && parent.status === "active" && branch === lane.branch &&
-      relative(project.rootPath, root) === "" &&
-      relative(resolve(project.rootPath, shared), resolve(parent.rootPath, common)) === "") return;
+    // Git for Windows expands short directory names such as RUNNER~1. Compare
+    // the existing directories on disk, while still requiring the assigned ref
+    // and the same common Git directory as the active parent repository.
+    if (root && shared && common && parent.id === lane.parentId && parent.status === "active" && branch === lane.branch &&
+      relative(realpathSync.native(project.rootPath), realpathSync.native(root)) === "" &&
+      relative(realpathSync.native(resolve(project.rootPath, shared)), realpathSync.native(resolve(parent.rootPath, common))) === "") return;
   } catch { /* A missing checkout cannot receive a turn. */ }
   throw new Error("The assigned Git worktree or branch changed. Restore " + lane.branch + " before continuing.");
 }
