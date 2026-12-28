@@ -7,3 +7,25 @@ outputs/
 .env.local
 npm-debug.log*
 *.tsbuildinfo
+
+.claude/skills/
+.gstack/
+
+# Test/QA artifacts
+.tmp-real-qa/
+atoro/
+playwright-report/
+test-results/
+
+# Desktop build outputs
+packages/desktop/release/
+packages/desktop/release-win/
+packages/desktop/release-check/
+
+# Private configuration and local diagnostics
+*.sqlite*
+*.env.*
+*Codex-Extra-Usage.json
+*.vsix
+*.tgz
+artifacts/

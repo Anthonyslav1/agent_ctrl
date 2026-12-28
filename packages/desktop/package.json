@@ -1,0 +1,50 @@
+{
+  "name": "@acs/desktop",
+  "version": "0.1.0",
+  "description": "Local multi-agent coding workspace for Codex, Claude Code, Antigravity, and Ollama.",
+  "author": "agent_ctrl contributors",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.mjs",
+  "scripts": {
+    "build": "npm run build -w @acs/web && node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "electron .",
+    "dist:win": "npm run build && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "43.10.1",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.28.1"
+  },
+  "build": {
+    "appId": "ai.agentctrl.desktop",
+    "productName": "agent_ctrl",
+    "asar": true,
+    "directories": {
+      "output": "release-win"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "agent_ctrl-${version}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

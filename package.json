@@ -10,13 +10,40 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "npm run test -w @acs/server",
-    "start": "npm run start -w @acs/server"
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run build -w @acs/web && playwright test",
+    "smoke:agents": "tsx scripts/live-readonly-smoke.ts",
+    "smoke:orchestration": "tsx scripts/live-orchestration-smoke.ts",
+    "start": "npm run start -w @acs/server",
+    "cli": "tsx packages/cli/src/main.ts",
+    "cli:build": "npm run build:npm -w @acs/cli",
+    "desktop:build": "npm run build -w @acs/desktop",
+    "desktop:start": "npm run start -w @acs/desktop",
+    "dist:win": "npm run dist:win -w @acs/desktop",
+    "vscode:build": "npm run cli:build && node extensions/vscode/build.cjs",
+    "vscode:test": "node --test extensions/vscode/model.test.cjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "@types/node": "^24.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.8.0",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "8.2.3",
+      "minimatch": "11.0.28",
+      "semver": "7.8.6"
+    },
+    "@electron/universal": {
+      "minimatch": "11.0.28"
+    },
+    "node-gyp": {
+      "tar": "8.2.3"
+    }
   }
 }

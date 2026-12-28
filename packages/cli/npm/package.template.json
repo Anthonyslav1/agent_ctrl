@@ -1,0 +1,30 @@
+{
+  "name": "agent-ctrl",
+  "description": "Command-line client for agent_ctrl: plan, approve and follow multi-agent coding tasks from a terminal.",
+  "author": "agent_ctrl contributors",
+  "license": "UNLICENSED",
+  "keywords": [
+    "agent_ctrl",
+    "cli",
+    "coding-agents",
+    "local-first"
+  ],
+  "type": "module",
+  "bin": {
+    "agent-ctrl": "./agent-ctrl.mjs"
+  },
+  "files": [
+    "agent-ctrl.mjs",
+    "main.mjs",
+    "chunks",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Anthonyslav1/agent_ctrl.git",
+    "directory": "packages/cli"
+  }
+}

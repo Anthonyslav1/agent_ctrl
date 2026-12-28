@@ -1,0 +1,26 @@
+{
+  "name": "@acs/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "agent-ctrl": "./bin/agent-ctrl.mjs"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "build": "tsc -p tsconfig.json --noEmit",
+    "build:npm": "node scripts/build-npm.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --testTimeout=30000"
+  },
+  "dependencies": {
+    "@acs/server": "*",
+    "@acs/shared": "*",
+    "tsx": "^4.20.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.0",
+    "esbuild": "^0.28.1"
+  }
+}

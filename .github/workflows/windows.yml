@@ -1,0 +1,71 @@
+name: Windows release checks
+on:
+  push:
+    branches: [release/agent-control-0.1.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      AGENT_CONTROL_LIVE_AGENTS: '0'
+      AGENT_CONTROL_PROVIDER_PROBES: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Set up the release toolchain
+        run: npm install --global npm@11.21.3 --no-fund --no-audit
+      - name: Install from the lockfile
+        run: npm ci --no-fund --no-audit
+      - name: Check types
+        run: npm run typecheck
+      - name: Compile CLI and package VS Code
+        run: npm run vscode:build
+      - name: Build Windows desktop installer
+        run: npm run dist:win -w @acs/desktop -- --publish never
+      - name: Test packaged desktop in safe mode
+        run: node scripts/smoke-desktop.mjs
+      - name: Test a fresh CLI install and VSIX runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm pack ./packages/cli/dist/npm --pack-destination ./dist
+          $tgz = (Resolve-Path 'dist/agent-ctrl-0.1.0.tgz').Path
+          $vsix = (Resolve-Path 'dist/Agent-Control-0.1.0.vsix').Path
+          $desktop = (Resolve-Path 'packages/desktop/release-win/agent_ctrl-0.1.0-setup.exe').Path
+          $stage = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'trial')
+          Set-Location -LiteralPath $stage.FullName
+          npm install --prefix ./cli --no-audit --no-fund --ignore-scripts $tgz
+          $cli = './cli/node_modules/.bin/agent-ctrl.cmd'
+          if ((& $cli --version) -ne '0.1.0') { throw 'CLI version mismatch' }
+          $state = & $cli status --serve --data-dir ./trial-data --json | ConvertFrom-Json
+          if ($state.mode -ne 'safe') { throw 'Expected Safe mode' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($vsix, (Join-Path $stage.FullName 'viewer'))
+          node --check viewer/extension/extension.js
+          $view = node viewer/extension/runtime/agent-ctrl.mjs status --serve --data-dir ./trial-data --json | ConvertFrom-Json
+          if (!$view.activeProject.id -or $state.activeProject.id -ne $view.activeProject.id) { throw 'Project mismatch' }
+          New-Item -ItemType Directory -Path "$env:GITHUB_WORKSPACE/artifacts" | Out-Null
+          Copy-Item -LiteralPath $tgz,$vsix,$desktop -Destination "$env:GITHUB_WORKSPACE/artifacts"
+          Set-Location -LiteralPath "$env:GITHUB_WORKSPACE/artifacts"
+          $hashes = Get-ChildItem -File | Sort-Object Name | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name }
+          $hashes | Set-Content -Path SHA256SUMS.txt -Encoding ascii
+          $hashes
+      - name: Test the VS Code viewer
+        run: npm run vscode:test
+      - name: Run all Windows tests
+        run: node node_modules/vitest/vitest.mjs run packages/server/src/tests packages/cli/src/tests packages/web/tests/selectors.test.ts --maxWorkers=3 --testTimeout=45000 --hookTimeout=60000
+      - name: Upload tested binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-control-windows
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 7

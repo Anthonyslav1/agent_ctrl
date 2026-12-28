@@ -1,9 +1,10 @@
-import type { AgentKind, WorkspaceLock, WorkspaceLockHolder } from "@acs/shared";
+import type { AgentKind, AgentProfileId, WorkspaceLock, WorkspaceLockHolder } from "@acs/shared";
 import { id, now } from "../utils.js";
 
 export interface LockRequestInput {
   approvalId: string;
   adapterId: AgentKind;
+  profileId?: AgentProfileId;
   label: string;
   reason: string;
   sessionId?: string;
@@ -30,6 +31,7 @@ export class WorkspaceLockManager {
       id: id("lock"),
       approvalId: input.approvalId,
       adapterId: input.adapterId,
+      profileId: input.profileId,
       sessionId: input.sessionId,
       label: input.label,
       reason: input.reason,

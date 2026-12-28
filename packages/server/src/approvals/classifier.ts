@@ -2,24 +2,45 @@ import type { ApprovalAction, ApprovalRisk } from "@acs/shared";
 
 const MUTATING_PROMPT_TERMS = [
   "add",
+  "alphabetize",
+  "append",
   "apply",
   "build",
   "change",
+  "clean up",
   "commit",
+  "convert",
+  "correct",
   "create",
   "delete",
   "edit",
   "fix",
   "implement",
+  "improve",
+  "insert",
   "install",
+  "merge",
   "migrate",
   "modify",
+  "move",
   "patch",
+  "rearrange",
   "refactor",
+  "reformat",
   "remove",
+  "rename",
+  "reorder",
+  "replace",
+  "rewrite",
   "run",
   "scaffold",
+  "simplify",
+  "sort",
+  "split",
+  "tidy",
+  "translate",
   "update",
+  "upgrade",
   "write",
 ];
 
@@ -58,7 +79,16 @@ const DESTRUCTIVE_PATTERNS = [
 
 export function promptLooksMutating(prompt: string): boolean {
   const normalized = prompt.toLowerCase();
-  return MUTATING_PROMPT_TERMS.some((term) => new RegExp(`\\b${term}\\b`, "i").test(normalized));
+  const positiveTerms = MUTATING_PROMPT_TERMS.filter((term) => {
+    const termPattern = new RegExp(`\\b${term}\\b`, "i");
+    const negatedPattern = new RegExp(
+      `\\b(?:do not|don't|without|never)\\b(?:\\s+\\w+){0,6}\\s+${termPattern.source}`,
+      "i",
+    );
+    return termPattern.test(normalized) && !negatedPattern.test(normalized);
+  });
+
+  return positiveTerms.length > 0;
 }
 
 export function classifyApprovalAction(action: ApprovalAction): ApprovalRisk[] {
@@ -93,10 +123,6 @@ export function classifyApprovalAction(action: ApprovalAction): ApprovalRisk[] {
 
   if (action.kind === "network") {
     risks.add("network");
-  }
-
-  if (action.kind === "desktop_control") {
-    risks.add("desktop-control");
   }
 
   return [...risks];

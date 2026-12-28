@@ -22,7 +22,14 @@ export function compactTitle(prompt: string): string {
 }
 
 export class InputError extends Error {
-  statusCode = 400;
+  constructor(
+    message: string,
+    public readonly code = "INVALID_REQUEST",
+    public readonly statusCode = 400,
+    public readonly recoveryAction?: string,
+  ) {
+    super(message);
+  }
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

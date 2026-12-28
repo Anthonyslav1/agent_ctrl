@@ -11,11 +11,12 @@ export class EventBus {
     this.maxBacklog = maxBacklog;
   }
 
-  publish(type: ControlEventType, payload: unknown): ControlEvent {
+  publish(type: ControlEventType, payload: unknown, projectId?: string): ControlEvent {
     const event: ControlEvent = {
       id: id("evt"),
       type,
       payload,
+      projectId,
       createdAt: now(),
     };
 
